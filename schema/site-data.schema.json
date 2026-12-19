@@ -169,7 +169,82 @@
         "areas": { "type": "array", "items": { "type": "string", "maxLength": 500 } },
         "fee": { "type": "integer", "minimum": 0 },
         "minOrder": { "type": "integer", "minimum": 0 },
+        "freeOver": { "type": "integer", "minimum": 0, "description": "D150. Delivery is free from this order total up. 0 or absent = never." },
+        "zones": {
+          "type": "array",
+          "maxItems": 80,
+          "description": "D150. Areas with their own fee. Absent = the one fee above for everywhere. When present it supersedes `areas` (the publish step fills `areas` from it for designs that only list names).",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["id", "name"],
+            "properties": {
+              "id": { "type": "string", "minLength": 1 },
+              "name": { "type": "string", "minLength": 1, "maxLength": 80 },
+              "fee": { "type": "integer", "minimum": 0 },
+              "minOrder": { "type": "integer", "minimum": 0 },
+              "eta": { "type": "string", "maxLength": 60 },
+              "order": { "type": "integer" },
+              "visible": { "type": "boolean", "default": true }
+            }
+          }
+        },
         "notes": { "type": "string", "maxLength": 500 }
+      }
+    },
+
+    "pricing": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "D150. The shop's own exchange rate. Every `priceUsd` becomes `price` at this rate when the owner saves and again at publish (scripts/commerce.js).",
+      "properties": {
+        "rate": { "type": "number", "exclusiveMinimum": 0, "maximum": 1000000, "description": "meta.currency units for one US dollar." },
+        "roundTo": { "type": "integer", "enum": [1, 5, 10, 25, 50, 100, 250, 500, 1000, 5000], "description": "Prices round UP to this step. Absent = 5." },
+        "second": { "type": "string", "enum": ["usd", "old"], "description": "A second, smaller price beside the main one: dollars at the rate, or old Syrian pounds (× 100). Absent = none. The main price is always meta.currency." },
+        "rateAt": { "type": "string", "maxLength": 30, "description": "ISO time the rate was last changed. Machine-written." }
+      }
+    },
+
+    "payments": {
+      "type": "array",
+      "maxItems": 8,
+      "description": "D150. How a buyer can pay, shown at checkout. The account is PUBLIC by purpose (the buyer sends money to it); a password, PIN or key never goes here.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "kind"],
+        "properties": {
+          "id": { "type": "string", "minLength": 1 },
+          "kind": { "type": "string", "enum": ["cod", "shamcash", "syriatel", "mtn", "bank", "office", "other"] },
+          "label": { "type": "string", "maxLength": 40 },
+          "account": { "type": "string", "maxLength": 80 },
+          "holder": { "type": "string", "maxLength": 80 },
+          "note": { "type": "string", "maxLength": 200 },
+          "order": { "type": "integer" },
+          "visible": { "type": "boolean", "default": true }
+        }
+      }
+    },
+
+    "coupons": {
+      "type": "array",
+      "maxItems": 30,
+      "description": "D150. The draft holds `code`; the publish step replaces it with a fingerprint, so a code is never in the public page.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "code", "type"],
+        "properties": {
+          "id": { "type": "string", "minLength": 1 },
+          "code": { "type": "string", "minLength": 3, "maxLength": 24 },
+          "type": { "type": "string", "enum": ["percent", "amount", "freeDelivery"] },
+          "value": { "type": "integer", "minimum": 0 },
+          "minOrder": { "type": "integer", "minimum": 0 },
+          "from": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+          "until": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+          "maxUses": { "type": "integer", "minimum": 1 },
+          "visible": { "type": "boolean", "default": true }
+        }
       }
     },
 
@@ -253,6 +328,7 @@
         "required": ["id", "name"],
         "properties": {
           "id": { "type": "string", "minLength": 1 },
+          "nameEn": { "type": "string", "maxLength": 500, "description": "D150 D4, for /en/." },
           "name": { "type": "string", "minLength": 1, "maxLength": 120 },
           "order": { "type": "integer" },
           "visible": { "type": "boolean", "default": true },
@@ -300,6 +376,8 @@
         "required": ["id", "name", "categoryId"],
         "properties": {
           "id": { "type": "string", "minLength": 1 },
+          "nameEn": { "type": "string", "maxLength": 500, "description": "D150 D4, for /en/." },
+          "descriptionEn": { "type": "string", "maxLength": 2000 },
           "name": { "type": "string", "minLength": 1, "maxLength": 120 },
           "categoryId": { "type": "string", "minLength": 1 },
           "description": { "type": "string", "maxLength": 1200 },
@@ -312,7 +390,26 @@
             "default": "fixed"
           },
           "wasPrice": { "type": "integer", "minimum": 0 },
+          "priceUsd": { "type": "number", "exclusiveMinimum": 0, "maximum": 10000000, "description": "D150. The owner's price in dollars. `price` is worked out from it at pricing.rate; needs a rate." },
+          "wasPriceUsd": { "type": "number", "exclusiveMinimum": 0, "maximum": 10000000 },
+          "variants": {
+            "type": "array",
+            "maxItems": 60,
+            "description": "D150. What differs for one choice (or one combination) of `options`: its price and whether it is sold out. `pick` names one value per option, in the options' order. A combination with no row costs `price` and is available. With priced rows, `price` is the cheapest one still available.",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["pick"],
+              "properties": {
+                "pick": { "type": "array", "minItems": 1, "maxItems": 3, "items": { "type": "string", "maxLength": 500 } },
+                "price": { "type": "integer", "minimum": 0 },
+                "priceUsd": { "type": "number", "exclusiveMinimum": 0, "maximum": 10000000 },
+                "soldOut": { "type": "boolean", "default": false }
+              }
+            }
+          },
           "soldOut": { "type": "boolean", "default": false },
+          "minutes": { "type": "integer", "minimum": 5, "maximum": 1440, "description": "D150 D1. How long this service takes; fills that many slots of a booking." },
           "weightGrams": { "type": "integer", "minimum": 0 },
           "options": {
             "type": "array",
@@ -398,6 +495,7 @@
         "required": ["id", "name"],
         "properties": {
           "id": { "type": "string", "minLength": 1 },
+          "nameEn": { "type": "string", "maxLength": 500, "description": "D150 D4, for /en/." },
           "name": { "type": "string", "minLength": 1, "maxLength": 120 },
           "price": { "type": "integer", "minimum": 0 },
           "features": { "type": "array", "items": { "type": "string", "maxLength": 500 } },
@@ -478,6 +576,8 @@
           "name": { "type": "string", "minLength": 1, "maxLength": 500 },
           "area": { "type": "string", "maxLength": 500 },
           "text": { "type": "string", "minLength": 1, "maxLength": 500 },
+          "verified": { "type": "boolean", "description": "D150 D3. Written by a buyer on a finished order and put here by the shop from «الطلبات». The panel drops it the moment the words are edited." },
+          "stars": { "type": "integer", "minimum": 1, "maximum": 5 },
           "visible": { "type": "boolean", "default": true }
         }
       }
@@ -548,6 +648,43 @@
         "paymentLine": { "type": "string", "maxLength": 500 },
         "inquiry": { "type": "string", "maxLength": 500 },
         "booking": { "type": "string", "maxLength": 500 }
+      }
+    },
+
+    "booking": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["slot", "week"],
+      "description": "D150 D1. The shop's week for bookings on real free times. Drawn by the designs that carry scripts/booking.js when the site takes bookings; what is taken lives in the hub (sites/{id}/slots), never here.",
+      "properties": {
+        "on": { "type": "boolean", "default": true },
+        "slot": { "type": "integer", "enum": [15, 20, 30, 45, 60, 90, 120, 180, 1440], "description": "Minutes of one appointment; 1440 = the whole day (halls)." },
+        "places": { "type": "integer", "minimum": 1, "maximum": 100, "default": 1, "description": "How many at the same time: chairs, tables, staff." },
+        "ahead": { "type": "integer", "minimum": 1, "maximum": 730, "default": 30 },
+        "lead": { "type": "integer", "minimum": 0, "maximum": 720, "default": 0, "description": "Hours' notice the shop needs." },
+        "week": {
+          "type": "array", "minItems": 7, "maxItems": 7, "description": "Sunday first.",
+          "items": {
+            "type": "object", "additionalProperties": false,
+            "properties": {
+              "off": { "type": "boolean" },
+              "from": { "type": "string", "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$" },
+              "to": { "type": "string", "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$" }
+            }
+          }
+        }
+      }
+    },
+
+    "english": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "D150 D4. The shop's English page at /en/ (scripts/english.js), on the designs with the shared selling parts. Products and sections carry their own nameEn.",
+      "properties": {
+        "on": { "type": "boolean", "default": false },
+        "name": { "type": "string", "maxLength": 120 },
+        "tagline": { "type": "string", "maxLength": 200 },
+        "address": { "type": "string", "maxLength": 300 }
       }
     },
 

@@ -5,6 +5,7 @@
 import Ajv2020 from 'ajv/dist/2020.js';
 import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
+import { mkCode } from './commerce.js';
 
 // ajv ships CommonJS: the default import is the module namespace under some
 // loaders and the constructor under others.
@@ -45,7 +46,7 @@ function describe(e) {
 // a typo'd categoryId or a duplicated id makes an item vanish from a live
 // catalogue without breaking anything visible. Ids are unique per array only —
 // a nav id and a category id may match, and often do.
-const ID_ARRAYS = ['items', 'categories', 'nav', 'packages', 'servicePages', 'gallery', 'testimonials', 'faq', 'itemFields'];
+const ID_ARRAYS = ['items', 'categories', 'nav', 'packages', 'servicePages', 'gallery', 'testimonials', 'faq', 'itemFields', 'payments', 'coupons'];
 
 function referentialErrors(data) {
   const errors = [];
@@ -78,6 +79,41 @@ function referentialErrors(data) {
     if (item?.priceMode === 'byWeight' && !data?.features?.weightPricing) {
       errors.push(`/items/${i} priceMode "byWeight" requires features.weightPricing`);
     }
+  });
+  // The selling contract's references (D150). Each is a wrong price or a dead
+  // choice on a live page, with nothing visibly broken.
+  const hasRate = typeof data?.pricing?.rate === 'number';
+  arr('items').forEach((item, i) => {
+    const usd = [item?.priceUsd, item?.wasPriceUsd, ...(Array.isArray(item?.variants) ? item.variants.map(v => v?.priceUsd) : [])];
+    if (!hasRate && usd.some(v => v !== undefined)) errors.push(`/items/${i} has a dollar price but pricing.rate is missing`);
+    if (!Array.isArray(item?.variants)) return;
+    const options = Array.isArray(item.options) ? item.options : [];
+    const seen = new Set();
+    item.variants.forEach((v, j) => {
+      if (!Array.isArray(v?.pick)) return;
+      const at = `/items/${i}/variants/${j}/pick`;
+      if (v.pick.length !== options.length) { errors.push(`${at} names ${v.pick.length} choices, the item has ${options.length} options`); return; }
+      v.pick.forEach((value, k) => {
+        if (!options[k]?.values?.includes(value)) errors.push(`${at}/${k} "${value}" not in options/${k} values`);
+      });
+      const key = JSON.stringify(v.pick);
+      if (seen.has(key)) errors.push(`${at} duplicate combination "${v.pick.join(' / ')}"`);
+      seen.add(key);
+    });
+  });
+  const zoneIds = new Set();
+  (Array.isArray(data?.delivery?.zones) ? data.delivery.zones : []).forEach((z, i) => {
+    if (typeof z?.id !== 'string') return;
+    if (zoneIds.has(z.id)) errors.push(`/delivery/zones/${i}/id duplicate id "${z.id}"`);
+    zoneIds.add(z.id);
+  });
+  const codes = new Set();
+  arr('coupons').forEach((c, i) => {
+    const code = mkCode(c?.code);
+    if (codes.has(code)) errors.push(`/coupons/${i}/code duplicate code "${c?.code}"`);
+    codes.add(code);
+    if (c?.type === 'percent' && !(c.value >= 1 && c.value <= 100)) errors.push(`/coupons/${i}/value a percentage must be 1 to 100`);
+    if (c?.type === 'amount' && !(c.value >= 1)) errors.push(`/coupons/${i}/value an amount must be at least 1`);
   });
   // itemFields refs (D51). Every one of these is silent in a browser — a bad
   // filterValue just means an item never appears under its own chip, and a
