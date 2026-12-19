@@ -311,6 +311,8 @@
             "enum": ["fixed", "byWeight", "onRequest", "from"],
             "default": "fixed"
           },
+          "wasPrice": { "type": "integer", "minimum": 0 },
+          "soldOut": { "type": "boolean", "default": false },
           "weightGrams": { "type": "integer", "minimum": 0 },
           "options": {
             "type": "array",
